@@ -55,10 +55,10 @@ no funds movement** — do not build against it.
 Known scaling limitation: `get_invoice_history` loads every invoice struct for
 one freelancer in a single call. Past a few hundred invoices per freelancer a
 deployed instance will hit Soroban read-footprint limits; a platform building
-on this contract should use the paginated accessors `invoice_count(address)` +
-`get_invoice_range(address, start, len)` rather than reading everything at once.
-`get_client_history` is likewise unbounded per client and should be paged the
-same way. Note: `invoice_count`, `get_invoice_range` and `get_client_history`
+on this contract should page through `get_invoice_range(freelancer, start,
+len)` instead of reading everything at once. `get_client_history` is likewise
+unbounded per client and should be paged the same way. Note: `invoice_count`,
+`get_invoice_range` and `get_client_history`
 are **not yet on the deployed testnet contract**; they exist in source only and
 require a fresh deployment to use.
 
@@ -74,9 +74,9 @@ require a fresh deployment to use.
 | `fund_invoice_as_payer` | supplied `payer` | `invoice_id`, `payer` | `()` | `InvoicePaid` |
 | `release_funds` | — (inert in v1) | `invoice_id` | `()` | — |
 | `get_invoice` | read-only | `invoice_id` | `Invoice` | — |
+| `invoice_count` | read-only | — | `u64` invoice count (0 before the first invoice) | — |
 | `get_invoice_history` | read-only | `freelancer` | `Vec<Invoice>` | — |
-| `invoice_count` | read-only | `freelancer` | `u32` | — |
-| `get_invoice_range` | read-only | `freelancer`, `start`, `len` | `Vec<Invoice>` | — |
+| `get_invoice_range` | read-only | `freelancer`, `start` (u32), `len` (u32) | `Vec<Invoice>` | — |
 | `get_client_history` | read-only | `client` | `Vec<Invoice>` | — |
 | `default_token_address` | read-only | — | token `Address` | — |
 | `get_allowed_tokens` | read-only | — | `Vec<Address>` | — |
@@ -99,11 +99,10 @@ Semantics worth knowing:
 - `due_date` is informational (rendered in UIs, used for overdue badges); the
   contract does not enforce it. There is no expiry: an overdue invoice can
   still be paid so late payments are not locked out.
-- Double funding is impossible: a second `fund_invoice` on a `Paid` invoice
-  returns `AlreadyPaid`.
-- Only the client named on the invoice can fund it: `fund_invoice` requires
-  `invoice.client`'s auth and transfers from `invoice.client`'s balance, so a
-  third party cannot pay on the client's behalf.
+- `invoice_count` returns the number of invoices ever created, **not** the next
+  invoice id: it is `0` before the first invoice and `N` after `N` creations.
+  Ids start at 1, so a client looping `1..=invoice_count()` visits exactly the
+  ids that exist.
 - Double funding is impossible: a second `fund_invoice` (or
   `fund_invoice_as_payer`) on a `Paid` invoice returns `AlreadyPaid`.
 - Default rule: `fund_invoice` requires the named client's own authorization.
@@ -184,16 +183,26 @@ participant's activity, instead of scanning invoices.
 
 ```bash
 cd contracts/invoice
-cargo test                              # 32 unit tests (auth + edge cases)
+cargo test --locked                     # unit tests (auth + edge cases)
 cargo fmt --all --check
-cargo clippy --all-targets
-cargo build --target wasm32v1-none --release
+cargo clippy --all-targets --locked -- -D warnings
+stellar contract build --locked        # requires stellar-cli 30+
 # -> ../target/wasm32v1-none/release/payloop_invoice.wasm
 ```
+
+`soroban-sdk` 30 only builds contract wasm through the Stellar CLI's build
+system (it shakes the contract spec and sets `STELLAR_CLI_VERSION`), so a bare
+`cargo build --target wasm32v1-none` is rejected. Install the CLI with
+`cargo install --locked stellar-cli` or from the
+[stellar-cli releases](https://github.com/stellar/stellar-cli/releases).
 
 Full deploy walkthrough (keys, SAC, deployment, faucet): [../DEPLOYMENT.md](../DEPLOYMENT.md).
 The contract CI (`.github/workflows/contract.yml`) runs all four steps above and
 uploads the release WASM as an artifact on every push touching `contracts/`.
+It builds and tests with `--locked`, treats clippy warnings as errors, and
+builds the release wasm with the pinned stellar-cli (30.0.1). It reports the
+optimized wasm size in bytes in the job summary, budgeted at 131072 bytes
+(128 KiB); the job fails above that budget.
 
 > Note on the local dev dependency pin: `Cargo.toml` pins
 > `ed25519-dalek = "=2.2.0"` because `soroban-env-host`'s testutils PRNG breaks
