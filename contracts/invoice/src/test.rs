@@ -214,12 +214,12 @@ fn rejects_non_positive_amount() {
 fn constructor_sets_the_same_state_initialize_did() {
     let s = setup();
     // Exactly the state the old `initialize` wrote: admin, default token,
-    // allowlist seeded with the default token, next invoice id 1.
+    // allowlist seeded with the default token, no invoices created yet.
     assert_eq!(s.contract.default_token_address(), s.token);
     let allowed = s.contract.get_allowed_tokens();
     assert_eq!(allowed.len(), 1);
     assert_eq!(allowed.get(0).unwrap(), s.token);
-    assert_eq!(s.contract.invoice_count(), 1);
+    assert_eq!(s.contract.invoice_count(), 0);
 }
 
 #[test]
@@ -244,12 +244,12 @@ fn attacker_cannot_hijack_a_deployment() {
     // The attacker's instance has the attacker's admin and token.
     assert_eq!(attacker_contract.default_token_address(), attacker_token);
     // The deployer's instance is untouched: still the deployer's token,
-    // still only that token in the allowlist, still the same next id.
+    // still only that token in the allowlist, still no invoices created.
     assert_eq!(s.contract.default_token_address(), s.token);
     let allowed = s.contract.get_allowed_tokens();
     assert_eq!(allowed.len(), 1);
     assert_eq!(allowed.get(0).unwrap(), s.token);
-    assert_eq!(s.contract.invoice_count(), 1);
+    assert_eq!(s.contract.invoice_count(), 0);
 }
 
 #[test]
@@ -691,7 +691,7 @@ fn property_invoice_ids_are_strictly_increasing() {
                 previous_id = id;
             }
 
-            assert_eq!(s.contract.invoice_count(), previous_id + 1);
+            assert_eq!(s.contract.invoice_count(), previous_id);
             assert_ids_in_order(&s.contract.get_invoice_history(&freelancer));
             Ok(())
         })

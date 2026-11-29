@@ -21,23 +21,15 @@ export function StatusBadge({ status }: { status: InvoiceStatus }) {
 /** The red "Overdue" badge. Render it only when `isOverdue(invoice)` is true. */
 export function OverdueBadge({ className = "" }: { className?: string }) {
   return (
-    <span className={`badge bg-red-500/15 text-red-300 ${className}`}>
-      Overdue
-    </span>
+    <span className={`badge bg-red-500/15 text-red-300 ${className}`}>Overdue</span>
   );
 }
 
-export function Spinner({
-  className = "",
-  label = "Loading",
-}: {
-  className?: string;
-  label?: string;
-}) {
+export function Spinner({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`inline-block h-4 w-4 motion-reduce:animate-none animate-spin rounded-full border-2 border-white/30 border-t-white ${className}`}
-      aria-label={label}
+      className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white ${className}`}
+      aria-hidden
     />
   );
 }
@@ -57,7 +49,6 @@ export function Alert({
   return (
     <div
       className={`rounded-lg border px-4 py-3 text-sm ${styles}`}
-      role="alert"
       role={kind === "error" ? "alert" : "status"}
       aria-live={kind === "error" ? "assertive" : "polite"}
     >
@@ -66,13 +57,7 @@ export function Alert({
   );
 }
 
-export function TxLink({
-  hash,
-  label = "View on explorer",
-}: {
-  hash: string;
-  label?: string;
-}) {
+export function TxLink({ hash, label = "View on explorer" }: { hash: string; label?: string }) {
   return (
     <a
       href={explorer.tx(hash)}

@@ -8,7 +8,7 @@ manifest_path="${2:-$repository_root/contracts/deployment.testnet.json}"
 
 if [[ ! -f "$wasm_path" ]]; then
   echo "WASM file not found: $wasm_path" >&2
-  echo "Build it first: (cd \"$repository_root/contracts\" && cargo build --target wasm32v1-none --release)" >&2
+  echo "Build it first: (cd \"$repository_root/contracts\" && stellar contract build --locked)" >&2
   exit 2
 fi
 

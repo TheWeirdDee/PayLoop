@@ -227,10 +227,6 @@ export default function HistoryPage() {
           aria-label="Loading invoices"
         >
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="card h-24 motion-reduce:animate-none animate-pulse bg-white/5"
-            />
             <div key={i} className="card h-24 animate-pulse bg-white/5" aria-hidden />
           ))}
         </div>
