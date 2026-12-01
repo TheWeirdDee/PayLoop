@@ -55,10 +55,10 @@ no funds movement** — do not build against it.
 Known scaling limitation: `get_invoice_history` loads every invoice struct for
 one freelancer in a single call. Past a few hundred invoices per freelancer a
 deployed instance will hit Soroban read-footprint limits; a platform building
-on this contract should use the paginated accessors `invoice_count(address)` +
-`get_invoice_range(address, start, len)` rather than reading everything at once.
-`get_client_history` is likewise unbounded per client and should be paged the
-same way. Note: `invoice_count`, `get_invoice_range` and `get_client_history`
+on this contract should page through `get_invoice_range(freelancer, start,
+len)` instead of reading everything at once. `get_client_history` is likewise
+unbounded per client and should be paged the same way. Note: `invoice_count`,
+`get_invoice_range` and `get_client_history`
 are **not yet on the deployed testnet contract**; they exist in source only and
 require a fresh deployment to use.
 
@@ -74,13 +74,13 @@ require a fresh deployment to use.
 | `fund_invoice_as_payer` | supplied `payer` | `invoice_id`, `payer` | `()` | `InvoicePaid` |
 | `release_funds` | — (inert in v1) | `invoice_id` | `()` | — |
 | `get_invoice` | read-only | `invoice_id` | `Invoice` | — |
+| `invoice_count` | read-only | — | `u64` invoice count (0 before the first invoice) | — |
 | `get_invoice_history` | read-only | `freelancer` | `Vec<Invoice>` | — |
-| `invoice_count` | read-only | `freelancer` | `u32` | — |
-| `get_invoice_range` | read-only | `freelancer`, `start`, `len` | `Vec<Invoice>` | — |
+| `get_invoice_range` | read-only | `freelancer`, `start` (u32), `len` (u32) | `Vec<Invoice>` | — |
 | `get_client_history` | read-only | `client` | `Vec<Invoice>` | — |
 | `default_token_address` | read-only | — | token `Address` | — |
 | `get_allowed_tokens` | read-only | — | `Vec<Address>` | — |
-| `version` | read-only | — | `"v1"` symbol | — |
+| `version` | read-only | — | `"1_1_0"` symbol (1.1.0) | — |
 
 Semantics worth knowing:
 
@@ -99,6 +99,10 @@ Semantics worth knowing:
 - `due_date` is informational (rendered in UIs, used for overdue badges); the
   contract does not enforce it. There is no expiry: an overdue invoice can
   still be paid so late payments are not locked out.
+- `invoice_count` returns the number of invoices ever created, **not** the next
+  invoice id: it is `0` before the first invoice and `N` after `N` creations.
+  Ids start at 1, so a client looping `1..=invoice_count()` visits exactly the
+  ids that exist.
 - Double funding is impossible: a second `fund_invoice` (or
   `fund_invoice_as_payer`) on a `Paid` invoice returns `AlreadyPaid`.
 - Default rule: `fund_invoice` requires the named client's own authorization.
@@ -108,6 +112,45 @@ Semantics worth knowing:
   freelancer cannot pay their own invoice this way (`InvalidParties`). This
   supports company treasuries and agencies paying on a client's behalf without
   weakening the default rule.
+- `get_invoice_range` never traps on extreme inputs: `start` and `len` are
+  combined with saturating arithmetic (the release profile enables
+  `overflow-checks` and the wasm target has a 32-bit `usize`), and a single
+  call returns at most **50 invoices** (`MAX_PAGE_SIZE`); a larger `len` is
+  capped, and a `start` past the end returns an empty page. The cap keeps a
+  full page inside Soroban's per-invocation ledger footprint limit.
+
+## Versioning policy
+
+`version()` returns the contract interface version as a semantic version
+symbol, `major_minor_patch`. Integrators read it to know which functions
+and error codes exist on a deployed instance.
+
+Soroban Symbols only allow `[A-Za-z0-9_]`, so the dots of a semantic
+version are written as underscores: the symbol `1_1_0` means version
+1.1.0. The return type stays a Symbol on purpose, switching it to a
+String would break every caller that reads the version.
+
+- **Major** goes up when the interface breaks: an entrypoint is removed or
+  renamed, an argument or return type changes, or an error code is removed
+  or renumbered. Existing error codes are never renumbered.
+- **Minor** goes up when the interface grows without breaking anything: a
+  new entrypoint or a new error code is added. Error codes are appended,
+  never inserted, so earlier codes keep their numbers.
+- **Patch** goes up when nothing in the interface changes: bug fixes and
+  internal changes only.
+
+The old `version()` value `"v1"` was the first release, so under this
+scheme it is 1.0.0. The interface has since gained entrypoints (for
+example `create_invoice_with_token` and `get_allowed_tokens`, which v1
+deployments do not have) and error codes 6-9, all backward-compatible
+additions, so the current version is **1_1_0** (1.1.0).
+
+There is no in-place upgrade: a version bump ships with a fresh deployment.
+The live testnet instance still runs the old WASM and reports `"v1"` until
+the next redeploy. Every deployment records the version it ships in
+`contracts/deployment.testnet.json` (`contractVersion`), which must match
+what `version()` returns on the deployed instance. The deploy walkthrough
+updates it in step 4.
 
 ## Error codes
 
@@ -140,16 +183,26 @@ participant's activity, instead of scanning invoices.
 
 ```bash
 cd contracts/invoice
-cargo test                              # 32 unit tests (auth + edge cases)
+cargo test --locked                     # unit tests (auth + edge cases)
 cargo fmt --all --check
-cargo clippy --all-targets
-cargo build --target wasm32v1-none --release
+cargo clippy --all-targets --locked -- -D warnings
+stellar contract build --locked        # requires stellar-cli 30+
 # -> ../target/wasm32v1-none/release/payloop_invoice.wasm
 ```
+
+`soroban-sdk` 30 only builds contract wasm through the Stellar CLI's build
+system (it shakes the contract spec and sets `STELLAR_CLI_VERSION`), so a bare
+`cargo build --target wasm32v1-none` is rejected. Install the CLI with
+`cargo install --locked stellar-cli` or from the
+[stellar-cli releases](https://github.com/stellar/stellar-cli/releases).
 
 Full deploy walkthrough (keys, SAC, deployment, faucet): [../DEPLOYMENT.md](../DEPLOYMENT.md).
 The contract CI (`.github/workflows/contract.yml`) runs all four steps above and
 uploads the release WASM as an artifact on every push touching `contracts/`.
+It builds and tests with `--locked`, treats clippy warnings as errors, and
+builds the release wasm with the pinned stellar-cli (30.0.1). It reports the
+optimized wasm size in bytes in the job summary, budgeted at 131072 bytes
+(128 KiB); the job fails above that budget.
 
 > Note on the local dev dependency pin: `Cargo.toml` pins
 > `ed25519-dalek = "=2.2.0"` because `soroban-env-host`'s testutils PRNG breaks

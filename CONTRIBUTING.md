@@ -41,7 +41,7 @@ cd contracts
 cargo fmt --all --check
 cargo clippy --all-targets
 cargo test
-cargo build --target wasm32v1-none --release   # optional; CI builds it
+stellar contract build --locked         # optional; CI builds it
 ```
 
 ### Test snapshots
@@ -58,6 +58,7 @@ For web changes (`web/`):
 ```bash
 cd web
 npm install
+npm test
 npm run lint
 npm run build
 ```

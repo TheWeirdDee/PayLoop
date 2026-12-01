@@ -20,13 +20,14 @@ stellar keys address deployer
 
 ```bash
 cd contracts
-cargo build --locked --target wasm32v1-none --release
+stellar contract build --locked
 # -> target/wasm32v1-none/release/payloop_invoice.wasm
 ```
 
 The repository's `rust-toolchain.toml` pins Rust 1.98.1, including the
-`wasm32v1-none` target. Keep that toolchain, `Cargo.lock`, and the release
-build command unchanged when reproducing a deployment artifact. CI uses this
+`wasm32v1-none` target, and `soroban-sdk` 30 requires stellar-cli 30+ to build
+the wasm (it shakes the contract spec). Keep that toolchain, `Cargo.lock`, and
+the release build command unchanged when reproducing a deployment artifact. CI uses this
 same toolchain and writes the SHA-256 and source commit to its job summary.
 
 ### Verify a source checkout against the deployed contract
@@ -35,7 +36,7 @@ From the repository root, build the contract and compare its hash with the
 testnet deployment manifest:
 
 ```bash
-(cd contracts && cargo build --locked --target wasm32v1-none --release)
+(cd contracts && stellar contract build --locked)
 bash scripts/verify-wasm-hash.sh
 ```
 
@@ -103,6 +104,18 @@ stellar contract deploy \
 | `NEXT_PUBLIC_NETWORK` | `TESTNET` |
 | `NEXT_PUBLIC_RPC_URL` | `https://soroban-testnet.stellar.org` |
 | `NEXT_PUBLIC_NETWORK_PASSPHRASE` | `Test SDF Network ; September 2015` |
+
+Also update `deployment.testnet.json` with the new `contractId`,
+`wasmHash`, `deployedAt` date, and `contractVersion`, which must match what
+`version()` returns on the new instance:
+
+```bash
+stellar contract invoke \
+  --id CONTRACT_ID \
+  --source deployer \
+  --network testnet \
+  -- version
+```
 
 ## 5. Faucet for onboarded users (mint test USDC)
 

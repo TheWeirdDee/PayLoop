@@ -10,7 +10,14 @@ import { createInvoice, getAllowedTokenIds } from "@/lib/contract";
 import { TxErrorAlert } from "@/components/TxErrorAlert";
 import { describeError, type ErrorView } from "@/lib/errors";
 import { dueDateError, todayDateInputValue } from "@/lib/invoice-helpers";
+import { errorMessage } from "@/lib/async-resource";
+import {
+  dueDateError,
+  dueDateToUnix,
+  todayDateInputValue,
+} from "@/lib/invoice-helpers";
 import { toBaseUnits } from "@/lib/format";
+import { dueDateError, todayDateInputValue } from "@/lib/invoice-helpers";
 import { config, getTokenConfig, isConfigured, tokens } from "@/lib/config";
 import { useTokenMeta } from "@/lib/use-token-meta";
 import { trackEvent } from "@/lib/analytics";
@@ -214,9 +221,7 @@ export default function CreatePage() {
             token: tokenId,
             amount: toBaseUnits(amount, token.decimals),
             description: description.trim(),
-            dueDate: dueDate
-              ? BigInt(Math.floor(new Date(dueDate).getTime() / 1000))
-              : 0n,
+            dueDate: dueDateToUnix(dueDate),
             status: "Pending" as const,
             createdAt: 0n,
             paidAt: 0n,
@@ -254,9 +259,7 @@ export default function CreatePage() {
     setError(null);
     setTxError(null);
     try {
-      const dueUnix = dueDate
-        ? BigInt(Math.floor(new Date(dueDate).getTime() / 1000))
-        : 0n;
+      const dueUnix = dueDateToUnix(dueDate);
       const res = await createInvoice({
         freelancer: address,
         client,
@@ -642,7 +645,7 @@ export default function CreatePage() {
             </button>
           </div>
           <p className="text-center text-xs text-slate-500">
-            You&apos;ll approve one transaction in Freighter to record the
+            You&apos;ll approve one transaction in your wallet to record the
             invoice.
           </p>
         </form>

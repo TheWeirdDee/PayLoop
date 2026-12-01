@@ -30,6 +30,14 @@ export function dueDateError(
   return null;
 }
 
+export function dueDateToUnix(value: string): bigint {
+  if (!DATE_INPUT.test(value)) return 0n;
+  const [year, month, day] = value.split("-").map(Number);
+  const endOfDay = new Date(year, month - 1, day, 23, 59, 59, 999);
+  if (todayDateInputValue(endOfDay) !== value) return 0n;
+  return BigInt(Math.floor(endOfDay.getTime() / 1000));
+}
+
 /**
  * Document title used while an invoice sheet is open, so "Save as PDF" proposes
  * a meaningful filename (issue #67): `PayLoop-Invoice-<id>`, or
@@ -93,7 +101,7 @@ export function isOverdue(
   return (
     invoice.status === "Pending" &&
     invoice.dueDate > 0n &&
-    invoice.dueDate * 1000n < BigInt(Math.floor(nowMs))
+    BigInt(Math.floor(nowMs / 1000)) > invoice.dueDate
   );
 }
 
